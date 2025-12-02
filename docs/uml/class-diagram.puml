@@ -1,0 +1,373 @@
+@startuml Epimon_Class_Diagram
+
+' ====== CONFIGURATION ======
+skinparam classAttributeIconSize 0
+skinparam classFontSize 11
+skinparam packageStyle rectangle
+
+' ====== ENUMS ======
+package "Enums" {
+    enum PokemonType {
+        WATER
+        FIRE
+        GRASS
+        FIGHTING
+        FLYING
+        GHOST
+        DARK
+        ICE
+    }
+
+    enum EvolutionStage {
+        STARTER
+        EVOLUTION_1
+        EVOLUTION_2
+    }
+
+    enum BattleNumber {
+        COMBAT_1_WILD
+        COMBAT_2_WILD
+        COMBAT_2_5_TRAINER
+        COMBAT_3_JONATHAN
+    }
+
+    enum Direction {
+        UP
+        DOWN
+        LEFT
+        RIGHT
+        +dx: float
+        +dy: float
+    }
+}
+
+' ====== MODEL ======
+package "Model" {
+    class Pokemon {
+        -species: PokemonSpecies
+        -level: int
+        -stage: EvolutionStage
+        -currentHp: int
+        -maxHp: int
+        -moves: List<Move>
+        +useMove(move: Move, target: Pokemon)
+        +takeDamage(damage: int)
+        +heal(amount: int)
+        +evolve()
+        +canEvolve(): boolean
+        +isFainted(): boolean
+    }
+
+    class PokemonSpecies {
+        -name: String
+        -types: List<PokemonType>
+        -statsByStage: Map<EvolutionStage, Stats>
+        -movesByStage: Map<EvolutionStage, List<Move>>
+        +getStats(stage: EvolutionStage): Stats
+        +getMoves(stage: EvolutionStage): List<Move>
+    }
+
+    class Move {
+        -name: String
+        -type: PokemonType
+        -power: int
+        +use(attacker: Pokemon, target: Pokemon): int
+    }
+
+    class Stats {
+        -hp: int
+        -speed: int
+        +getHp(): int
+        +getSpeed(): int
+    }
+
+    Pokemon "1" o-- "1" PokemonSpecies : has
+    Pokemon "1" o-- "*" Move : knows
+    PokemonSpecies "1" o-- "*" Stats : defines
+    PokemonSpecies "1" o-- "*" Move : offers
+    Move --> PokemonType : uses
+    Pokemon --> EvolutionStage : has
+}
+
+' ====== BATTLE ======
+package "Battle" {
+    interface Combatant {
+        +getPokemon(): Pokemon
+        +chooseMove(): Move
+    }
+
+    class Battle {
+        -player: Combatant
+        -opponent: Combatant
+        -opponentAI: BattleAI
+        -battleNumber: BattleNumber
+        +executeTurn(playerMove: Move)
+        +checkWinner(): boolean
+        +isPlayerWinner(): boolean
+        +getReward(): int
+    }
+
+    interface BattleAI {
+        +chooseMove(own: Pokemon, opponent: Pokemon): Move
+    }
+
+    class RandomAI {
+        +chooseMove(own: Pokemon, opponent: Pokemon): Move
+    }
+
+    class SmartAI {
+        -calculateDamage(move: Move, target: Pokemon): int
+        +chooseMove(own: Pokemon, opponent: Pokemon): Move
+    }
+
+    class TypeEffectiveness {
+        +{static} getMultiplier(attackType: PokemonType, defenseType: PokemonType): float
+    }
+
+    class BattleResult {
+        -playerWon: boolean
+        -experienceGained: int
+        -moneyGained: int
+    }
+
+    Battle "1" o-- "2" Combatant : has
+    Battle "1" o-- "1" BattleAI : uses
+    Battle --> BattleNumber : tracks
+    BattleAI <|.. RandomAI : implements
+    BattleAI <|.. SmartAI : implements
+    Combatant --> Pokemon : controls
+    TypeEffectiveness --> PokemonType : calculates
+}
+
+' ====== FACTORY ======
+package "Factory" {
+    class PokemonFactory <<Singleton>> {
+        -{static} instance: PokemonFactory
+        -database: Map<String, PokemonSpecies>
+        +{static} getInstance(): PokemonFactory
+        +createPokemon(name: String, stage: EvolutionStage): Pokemon
+        -initializeUgo()
+        -initializeSimon()
+        -initializeBrice()
+        -initializeJonthaen()
+    }
+
+    class EnemyFactory {
+        +{static} createBattle1Enemy(playerPokemonName: String): Combatant
+        +{static} createBattle2Enemy(playerPokemonName: String): Combatant
+        +{static} createBattle2_5Enemy(playerPokemonName: String): Combatant
+        +{static} createBattle3Enemy(): Combatant
+        +{static} getBattle1AI(): BattleAI
+        +{static} getBattle2AI(): BattleAI
+        +{static} getBattle2_5AI(): BattleAI
+        +{static} getBattle3AI(): BattleAI
+    }
+
+    class EnemyCombatant {
+        -pokemon: Pokemon
+        -ai: BattleAI
+        +getPokemon(): Pokemon
+        +chooseMove(): Move
+    }
+
+    PokemonFactory ..> Pokemon : creates
+    PokemonFactory "1" o-- "*" PokemonSpecies : manages
+    EnemyFactory ..> EnemyCombatant : creates
+    EnemyFactory ..> BattleAI : creates
+    EnemyCombatant ..|> Combatant : implements
+}
+
+' ====== PLAYER ======
+package "Player" {
+    class Player {
+        -x: float
+        -y: float
+        -width: float
+        -height: float
+        -speed: float
+        -currentDirection: Direction
+        -isMoving: boolean
+        -inventory: Inventory
+        -pokemon: Pokemon
+        -money: int
+        -animations: Map<Direction, Animation>
+        +move(direction: Direction, deltaTime: float)
+        +update(deltaTime: float)
+        +addMoney(amount: int)
+        +spendMoney(amount: int): boolean
+    }
+
+    class Inventory {
+        -consumables: Map<Consumable, Integer>
+        +addItem(item: Consumable, amount: int)
+        +useItem(item: Consumable, target: Pokemon): boolean
+        +hasItem(item: Consumable): boolean
+    }
+
+    class Consumable {
+        -name: String
+        -price: int
+        -healAmount: int
+        -isRevive: boolean
+        +apply(target: Pokemon)
+    }
+
+    Player "1" o-- "1" Inventory : has
+    Player "1" o-- "1" Pokemon : has
+    Player --> Direction : uses
+    Inventory "1" o-- "*" Consumable : contains
+}
+
+' ====== STATES ======
+package "States" {
+    abstract class GameState {
+        +{abstract} enter()
+        +{abstract} update(deltaTime: float)
+        +{abstract} render()
+        +{abstract} exit()
+    }
+
+    abstract class MapState {
+        #player: Player
+        #camera: OrthographicCamera
+        #collisionLayer: CollisionLayer
+        #transitionZones: List<TransitionZone>
+        #npcManager: NPCManager
+        #dialogOpen: boolean
+        +{abstract} getMapImagePath(): String
+        +{abstract} getMapTiledPath(): String
+        +{abstract} getPlayerSpawnX(): float
+        +{abstract} getPlayerSpawnY(): float
+        #setupTransitions()
+        #handleInput(deltaTime: float)
+    }
+
+    class BattleState {
+        -battle: Battle
+        -selectedMoveIndex: int
+        -turnInProgress: boolean
+        +handleInput()
+        +onBattleEnd(result: BattleResult)
+    }
+
+    class ShopState {
+        -selectedItemIndex: int
+        +buyItem(item: Consumable)
+        +healPokemon()
+    }
+
+    class VillageState {
+        +getMapImagePath(): String
+        +setupTransitions()
+    }
+
+    class ForestState {
+        -battleZones: List<BattleZone>
+        +getMapImagePath(): String
+        +setupTransitions()
+    }
+
+    class FinalState {
+        -battleZone: BattleZone
+        +getMapImagePath(): String
+        +setupTransitions()
+    }
+
+    class MainMenuState {
+        +handleInput()
+    }
+
+    class StarterSelectionState {
+        -selectedStarterIndex: int
+        +selectStarter(index: int)
+    }
+
+    GameState <|-- MapState
+    GameState <|-- BattleState
+    GameState <|-- ShopState
+    GameState <|-- MainMenuState
+    GameState <|-- StarterSelectionState
+
+    MapState <|-- VillageState
+    MapState <|-- ForestState
+    MapState <|-- FinalState
+
+    BattleState "1" o-- "1" Battle : manages
+    MapState "1" o-- "1" Player : controls
+}
+
+' ====== MAP ======
+package "Map" {
+    class CollisionLayer {
+        -collisionRects: List<Rectangle>
+        +isColliding(x: float, y: float, width: float, height: float): boolean
+    }
+
+    class TransitionZone {
+        -zone: Rectangle
+        -targetStateClass: String
+        -spawnX: float
+        -spawnY: float
+        +overlaps(rect: Rectangle): boolean
+    }
+
+    class BattleZone {
+        -zone: Rectangle
+        -battleNumber: int
+        +overlaps(rect: Rectangle): boolean
+    }
+
+    MapState --> CollisionLayer : uses
+    MapState --> TransitionZone : uses
+    ForestState --> BattleZone : uses
+    FinalState --> BattleZone : uses
+}
+
+' ====== NPCs ======
+package "NPCs" {
+    class NPC {
+        -name: String
+        -dialog: String
+        -x: float
+        -y: float
+        -hitbox: Rectangle
+        +render(batch: SpriteBatch)
+    }
+
+    class NPCManager {
+        -npcs: List<NPC>
+        +addNPC(npc: NPC)
+        +getNPCs(): List<NPC>
+    }
+
+    class ProgressionManager <<Singleton>> {
+        -{static} instance: ProgressionManager
+        -currentBattle: int
+        +{static} getInstance(): ProgressionManager
+        +completeBattle()
+        +isBattle1Completed(): boolean
+        +isBattle2Completed(): boolean
+        +isBattle2_5Completed(): boolean
+        +isAllBattlesCompleted(): boolean
+    }
+
+    NPCManager "1" o-- "*" NPC : manages
+    MapState --> NPCManager : uses
+}
+
+' ====== MAIN ======
+package "Main" {
+    class EpimonGame {
+        -currentState: GameState
+        -gamePlayer: Player
+        -starterChosen: boolean
+        +changeState(newState: GameState)
+        +startBattle(battleNumber: int)
+        +openStarterSelection()
+    }
+
+    EpimonGame "1" o-- "1" GameState : manages
+    EpimonGame "1" o-- "1" Player : has
+}
+
+@enduml
